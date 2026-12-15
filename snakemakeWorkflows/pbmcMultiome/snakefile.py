@@ -414,7 +414,29 @@ rule MultimodalMarkers_mainCelltypes_sc:
     singularity: config["sif_file"]
     shell: "Rscript R/AtacRnaCorrAnalysis_mainCellTypes.R -i {input.singlecells} -o {params.outdir} -s {input.singlecells}"
 
+# Cell-type-marker gene list (+ gene->primary-celltype group map) computed at the single-cell level. Used for the correlation analysis.
+rule build_ga_marker_feature_set_pbmc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds"
+    output:
+        "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna.rds",
+        "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna_groups.rds"
+    params:
+        outdir = "output/pbmcMultiome/singlecells_analysis/" 
+    singularity: config["sif_file"]
+    shell: "Rscript R/buildMarkerFeatureSetCL.R -i {input.singlecells} -o {params.outdir}"
 
+rule build_motif_marker_feature_set_pbmc:
+    input:
+        multimodalMarkers = "output/pbmcMultiome/singlecells_analysis/multimodalMarkers_mainCellTypes_wilcoxonAUC.rds"
+    output:
+        "output/pbmcMultiome/singlecells_analysis/motif_markers_genes.rds",
+        "output/pbmcMultiome/singlecells_analysis/motif_markers_groups.rds"
+    params:
+        outdir = "output/pbmcMultiome/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/buildMotifMarkerFeatureSetCL.R -i {input.multimodalMarkers} -o {params.outdir}"
+    
 # rule MultimodalMarkers_mainCelltypes:
 #     input:
 #         singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
