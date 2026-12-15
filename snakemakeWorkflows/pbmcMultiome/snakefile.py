@@ -243,14 +243,27 @@ rule data_aggregation_pbmc_seacellsATAC:
 
 rule random_metacell_pbmc_multiome:
   input:
-        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds"
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
+        fragment = "input/pbmcMultiome/pbmc_granulocyte_sorted_10k_atac_fragments.tsv.gz"
   output: "output/pbmcMultiome/randomMetacells/g{gamma}/seurat.multiome.mc.rds"
   singularity: config["sif_file"]
   params: workdir = wdir
   shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
           Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -d TRUE \
           -o output/pbmcMultiome/randomMetacells/g{wildcards.gamma}/ \
-          -f -g {wildcards.gamma}"
+          -f -y {params.workdir}/{input.fragment} -g {wildcards.gamma}"
+
+rule random_metacell_by_celltype_pbmc_multiome:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
+        fragment = "input/pbmcMultiome/pbmc_granulocyte_sorted_10k_atac_fragments.tsv.gz"
+  output: "output/pbmcMultiome/randomMetacellsByCelltype/g{gamma}/seurat.multiome.mc.rds"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
+          Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -d TRUE -t TRUE -l celltype \
+          -o output/pbmcMultiome/randomMetacellsByCelltype/g{wildcards.gamma}/ \
+          -f -y {params.workdir}/{input.fragment} -g {wildcards.gamma}"
 
 rule gene_selection_for_correlation:
   input: "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds"
