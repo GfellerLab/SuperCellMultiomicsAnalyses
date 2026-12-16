@@ -556,6 +556,69 @@ rule gather_pando_pbmc2:
     shell: "Rscript R/gather_pando_results.r -i 'output/pbmcMultiome/' -p 0.05 -o {params.outdir}"
 
 ####################################################################################################################################
+########################################## Permutations ############################################################################
+####################################################################################################################################
+
+# single-cell: permutation within-cell-type
+rule permutation_null_ga_within_celltype_pbmc_sc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna.rds",
+        geneGroups = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna_groups.rds"
+    output:
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_GA_fixedMarkers_withinCelltype.rds",
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_GA_fixedMarkers_withinCelltype_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t GA -n 1 -g {input.geneList} -c {input.geneGroups} -s 2026"
+
+# metacell: permutation within-cell-type
+rule permutation_null_ga_within_celltype_pbmc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        metacells = "output/pbmcMultiome/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna.rds",
+        geneGroups = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna_groups.rds"
+    output:
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_GA_fixedMarkers_withinCelltype.rds",
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_GA_fixedMarkers_withinCelltype_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t GA -n 1 -w -g {input.geneList} -c {input.geneGroups} -s 2026"
+
+# HVG version: same RNA~GA permutation but on the top-4000 HVGs instead of the cell-type marker list.
+rule permutation_null_ga_hvg_pbmc_sc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/hvgs.rds"
+    output:
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_GA_hvg.rds",
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_GA_hvg_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t GA -n 1 -g {input.geneList} -T hvg -s 2026"
+
+rule permutation_null_ga_hvg_pbmc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        metacells = "output/pbmcMultiome/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/hvgs.rds"
+    output:
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_GA_hvg.rds",
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_GA_hvg_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t GA -n 1 -w -g {input.geneList} -T hvg -s 2026"
+
+####################################################################################################################################
 ########################################## Figures #################################################################################
 ####################################################################################################################################
 
