@@ -30,7 +30,8 @@ spec = matrix(c(
   "inputSeuratMetacell", "m", 1, "character", "seurat metacell object if available to rescale directly",
   "aggregateFragmentfile", "f", 0, "logical", 'whether to aggregate fragment file or not (default FALSE)',
   "fragmentsPath", "y", 1, "character", "correct local path to the fragments file, used to auto-correct the path stored in the seurat object if it is not found (e.g. after moving the pipeline to a new machine)",
-  "returnMemberships", "b", 0, "logical", "wether to return only memberships (default seurat object with memberships inn misc slot)"
+  "returnMemberships", "b", 0, "logical", "wether to return only memberships (default seurat object with memberships inn misc slot)",
+  "fragAggCores", "j", 1, "numeric", "number of parallel workers for SuperCell::AggregateFragmentFile's internal fragment-chunk processing (default: that function's own fallback, parallel::detectCores()-2, invisible to Snakemake's job/thread accounting -- set this explicitly and low when running multiple jobs concurrently)"
 
 ), byrow=TRUE, ncol=5)
 
@@ -192,7 +193,8 @@ if (is.null(opt$inputSeuratMetacell)) {
     mc.frag.path <- AggregateFragmentFile(input_file = fragmentFiles[["ATAC"]],
                                           tmp_path =paste0(opt$outdir,"/tmp/"),
                                           output_path = outputDirMcFragment,
-                                          membership = randomMemberships.v5)
+                                          membership = randomMemberships.v5,
+                                          nb_cl = opt$fragAggCores)
 
     frag.mc <- CreateFragmentObject(mc.frag.path,
                                     cells = colnames(seurat.mc.multi))
@@ -232,7 +234,8 @@ if (is.null(opt$inputSeuratMetacell)) {
     mc.frag.path <- AggregateFragmentFile(input_file = fragmentFiles[["ATAC"]],
                                           tmp_path =paste0(opt$outdir,"/tmp/"),
                                           output_path = outputDirMcFragment,
-                                          membership = memberships.v5)
+                                          membership = memberships.v5,
+                                          nb_cl = opt$fragAggCores)
 
     frag.mc <- CreateFragmentObject(mc.frag.path,
                                     cells = colnames(seurat.mc.multi))
@@ -264,7 +267,8 @@ if (is.null(opt$inputSeuratMetacell)) {
         mc.frag.path <- AggregateFragmentFile(input_file = fragmentFiles[["ATAC"]],
                                               tmp_path =paste0(opt$outdir,"/tmp/"),
                                               output_path = outputDirMcFragment,
-                                              membership = memberships.v5)
+                                              membership = memberships.v5,
+                                              nb_cl = opt$fragAggCores)
 
         frag.mc <- CreateFragmentObject(mc.frag.path,
                                         cells = colnames(seurat.mc.multi))
@@ -297,7 +301,8 @@ if (is.null(opt$inputSeuratMetacell)) {
           mc.frag.path <- AggregateFragmentFile(input_file = fragmentFiles[["ATAC"]],
                                                 tmp_path =paste0(opt$outdir,"/tmp/"),
                                                 output_path = outputDirMcFragment,
-                                                membership = memberships.v5)
+                                                membership = memberships.v5,
+                                                nb_cl = opt$fragAggCores)
 
           frag.mc <- CreateFragmentObject(mc.frag.path,
                                           cells = colnames(seurat.mc.multi))
@@ -326,7 +331,8 @@ if (is.null(opt$inputSeuratMetacell)) {
           mc.frag.path <- AggregateFragmentFile(input_file = fragmentFiles[["ATAC"]],
                                                 tmp_path =paste0(opt$outdir,"/tmp/"),
                                                 output_path = outputDirMcFragment,
-                                                membership = memberships.v5)
+                                                membership = memberships.v5,
+                                                nb_cl = opt$fragAggCores)
 
           frag.mc <- CreateFragmentObject(mc.frag.path,
                                           cells = colnames(seurat.mc.multi))

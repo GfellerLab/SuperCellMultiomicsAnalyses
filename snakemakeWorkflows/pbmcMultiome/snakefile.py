@@ -241,6 +241,56 @@ rule data_aggregation_pbmc_seacellsATAC:
           -o output/pbmcMultiome/seacellsATAC/g{wildcards.gamma}/ \
           -f -g {wildcards.gamma} -x SEACell-"
 
+
+# Four extra metacell-construction methods: membership CSVs already computed 
+rule data_aggregation_pbmc_metaqRNA:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
+        memberships = "output/pbmcMultiome/metaqRNA/g{gamma}/metaqMemberships.csv"
+  output: "output/pbmcMultiome/metaqRNA/g{gamma}/seurat.multiome.mc.rds"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
+          Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -c {input.memberships} \
+          -o output/pbmcMultiome/metaqRNA/g{wildcards.gamma}/ \
+          -f -g {wildcards.gamma} -y {params.workdir}/input/pbmcMultiome/pbmc_granulocyte_sorted_10k_atac_fragments.tsv.gz -j 4"
+
+rule data_aggregation_pbmc_metaqATAC:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
+        memberships = "output/pbmcMultiome/metaqATAC/g{gamma}/metaqMemberships.csv"
+  output: "output/pbmcMultiome/metaqATAC/g{gamma}/seurat.multiome.mc.rds"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
+          Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -c {input.memberships} \
+          -o output/pbmcMultiome/metaqATAC/g{wildcards.gamma}/ \
+          -f -g {wildcards.gamma} -y {params.workdir}/input/pbmcMultiome/pbmc_granulocyte_sorted_10k_atac_fragments.tsv.gz -j 4"
+
+rule data_aggregation_pbmc_metaqMulti:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
+        memberships = "output/pbmcMultiome/metaqMulti/g{gamma}/metaqMemberships.csv"
+  output: "output/pbmcMultiome/metaqMulti/g{gamma}/seurat.multiome.mc.rds"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
+          Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -c {input.memberships} \
+          -o output/pbmcMultiome/metaqMulti/g{wildcards.gamma}/ \
+          -f -g {wildcards.gamma} -y {params.workdir}/input/pbmcMultiome/pbmc_granulocyte_sorted_10k_atac_fragments.tsv.gz -j 4"
+
+rule data_aggregation_pbmc_seacellsMOFA:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
+        memberships = "output/pbmcMultiome/seacellsMOFA/g{gamma}/seacellMemberships.csv"
+  output: "output/pbmcMultiome/seacellsMOFA/g{gamma}/seurat.multiome.mc.rds"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
+          Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -c {input.memberships} \
+          -o output/pbmcMultiome/seacellsMOFA/g{wildcards.gamma}/ \
+          -f -g {wildcards.gamma} -y {params.workdir}/input/pbmcMultiome/pbmc_granulocyte_sorted_10k_atac_fragments.tsv.gz -j 4"
+
 rule random_metacell_pbmc_multiome:
   input:
         singlecells = "output/pbmcMultiome/singlecells_analysis/seuratWNN.rds",
@@ -436,7 +486,7 @@ rule build_motif_marker_feature_set_pbmc:
         outdir = "output/pbmcMultiome/singlecells_analysis/"
     singularity: config["sif_file"]
     shell: "Rscript R/buildMotifMarkerFeatureSetCL.R -i {input.multimodalMarkers} -o {params.outdir}"
-    
+
 # rule MultimodalMarkers_mainCelltypes:
 #     input:
 #         singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
