@@ -618,6 +618,64 @@ rule permutation_null_ga_hvg_pbmc:
     shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
             -t GA -n 1 -w -g {input.geneList} -T hvg -s 2026"
 
+# Same 4 permutation rules as the GA ones above but for RNA ~ chromVAR TF motif activity
+# instead of RNA ~ gene activity
+rule permutation_null_motif_pbmc_sc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/motif_markers_genes.rds"
+    output:
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_motif_fixedMarkers.rds",
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_motif_fixedMarkers_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t motif -n 1 -g {input.geneList} -s 2026"
+
+rule permutation_null_motif_within_celltype_pbmc_sc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/motif_markers_genes.rds",
+        geneGroups = "output/pbmcMultiome/singlecells_analysis/motif_markers_groups.rds"
+    output:
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_motif_fixedMarkers_withinCelltype.rds",
+        "output/pbmcMultiome/singlecells_analysis/permutation_null_motif_fixedMarkers_withinCelltype_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t motif -n 1 -g {input.geneList} -c {input.geneGroups} -s 2026"
+
+rule permutation_null_motif_pbmc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        metacells = "output/pbmcMultiome/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/motif_markers_genes.rds"
+    output:
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_motif_fixedMarkers.rds",
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_motif_fixedMarkers_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t motif -n 1 -w -g {input.geneList} -s 2026"
+
+rule permutation_null_motif_within_celltype_pbmc:
+    input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        metacells = "output/pbmcMultiome/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds",
+        geneList = "output/pbmcMultiome/singlecells_analysis/motif_markers_genes.rds",
+        geneGroups = "output/pbmcMultiome/singlecells_analysis/motif_markers_groups.rds"
+    output:
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_motif_fixedMarkers_withinCelltype.rds",
+        "output/pbmcMultiome/{inputMetacells}/g{gamma}/permutation_null_motif_fixedMarkers_withinCelltype_real.csv"
+    params:
+        outdir = "output/pbmcMultiome/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t motif -n 1 -w -g {input.geneList} -c {input.geneGroups} -s 2026"
+
 ####################################################################################################################################
 ########################################## Figures #################################################################################
 ####################################################################################################################################
