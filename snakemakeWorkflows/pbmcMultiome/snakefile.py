@@ -699,3 +699,24 @@ rule generate_figures_from_figure2:
 #   output: "reports/pbmcMultiome/pbmcMultiome.html"
 #   container: "config/matk_multiomics.sif"
 #   shell: "Rscript -e 'rmarkdown::render(\"{input[0]}\")'"
+
+# Uodated correlation boxplots (Single-cells / Metacells / Pseudocell /
+# Pseudocell's within-cell-type permutations)
+rule revisions_correlation_boxplot_pbmc:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        markers = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna.rds",
+        markerGroups = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna_groups.rds",
+        singlecellCorr = "output/pbmcMultiome/singlecells_analysis/CorrTables.rds",
+        singlecellNull = "output/pbmcMultiome/singlecells_analysis/permutation_null_GA_fixedMarkers_withinCelltype.rds",
+        metacellsCorr = expand("output/pbmcMultiome/SuperCellMulti/g{gamma}/CorrTables.rds", gamma=["10","20","50","75","100","200"]),
+        pseudocellCorr = expand("output/pbmcMultiome/randomMetacellsByCelltype/g{gamma}/CorrTables.rds", gamma=["10","20","50","75","100","200"]),
+        pseudocellNull = expand("output/pbmcMultiome/randomMetacellsByCelltype/g{gamma}/permutation_null_GA_fixedMarkers_withinCelltype.rds", gamma=["10","20","50","75","100","200"])
+  output:
+        stats = "output/tables/GA_RNA_permutation_wilcoxon_comparisons_simplified.csv",
+        boxplot = "pdf_files/revisions/rna_atac_cor/boxplots_pbmc10x_markers_simplified.pdf",
+        boxplot_stats = "pdf_files/revisions/rna_atac_cor/boxplots_stats_pbmc10x_markers_simplified.pdf",
+        rdata = "pdf_files/revisions/rna_atac_cor/correlation_plot_data.rdata"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures.r {params.workdir}"
