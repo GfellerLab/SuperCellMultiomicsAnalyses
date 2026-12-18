@@ -720,3 +720,23 @@ rule revisions_correlation_boxplot_pbmc:
   singularity: config["sif_file"]
   params: workdir = wdir
   shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures.r {params.workdir}"
+
+# Same plot/style, RNA~chromVAR TF motif activity instead of RNA~GA_Signac gene activity.
+rule revisions_correlation_boxplot_motif_pbmc:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        markers = "output/pbmcMultiome/singlecells_analysis/motif_markers_genes.rds",
+        markerGroups = "output/pbmcMultiome/singlecells_analysis/motif_markers_groups.rds",
+        singlecellCorr = "output/pbmcMultiome/singlecells_analysis/CorrTables.rds",
+        singlecellNull = "output/pbmcMultiome/singlecells_analysis/permutation_null_motif_fixedMarkers_withinCelltype.rds",
+        metacellsCorr = expand("output/pbmcMultiome/SuperCellMulti/g{gamma}/CorrTables.rds", gamma=["10","20","50","75","100","200"]),
+        pseudocellCorr = expand("output/pbmcMultiome/randomMetacellsByCelltype/g{gamma}/CorrTables.rds", gamma=["10","20","50","75","100","200"]),
+        pseudocellNull = expand("output/pbmcMultiome/randomMetacellsByCelltype/g{gamma}/permutation_null_motif_fixedMarkers_withinCelltype.rds", gamma=["10","20","50","75","100","200"])
+  output:
+        stats = "output/tables/motif_RNA_permutation_wilcoxon_comparisons_simplified.csv",
+        boxplot = "pdf_files/revisions/rna_motif_cor/boxplots_pbmc10x_TFs_simplified.pdf",
+        boxplot_stats = "pdf_files/revisions/rna_motif_cor/boxplots_stats_pbmc10x_TFs_simplified.pdf",
+        rdata = "pdf_files/revisions/rna_motif_cor/correlation_plot_data_motif.rdata"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures_motif.r {params.workdir}"

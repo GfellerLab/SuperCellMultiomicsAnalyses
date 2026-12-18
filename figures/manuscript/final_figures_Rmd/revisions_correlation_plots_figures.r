@@ -256,7 +256,7 @@ boxplot.corr.rna.atac.pbmc <- ggplot(corTableAll, aes(x = gamma, y = w.cor, fill
   ylab("Weighted pearson r") + xlab(paste0("Graining level (γ)")) +
   scale_fill_manual(values = color.methods) + theme(legend.position = "bottom") +
   guides(fill = guide_legend(ncol = 2)) + theme(legend.title = element_blank()) +
-  ggtitle(paste0("ATAC-RNA correlations", if (simplify) " (simplified)" else "")) +
+  ggtitle("ATAC-RNA correlations") +
   theme(axis.text = element_text(size = 14), axis.title = element_text(size = 16),
         plot.title = element_text(size = 18), legend.text = element_text(size = 14))
 
