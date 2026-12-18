@@ -740,3 +740,25 @@ rule revisions_correlation_boxplot_motif_pbmc:
   singularity: config["sif_file"]
   params: workdir = wdir
   shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures_motif.r {params.workdir}"
+
+rule revisions_methods_comparison_boxplot_pbmc:
+  input:
+        singlecells = "output/pbmcMultiome/singlecells_analysis/seurat.multiome.activities.rds",
+        markers = "output/pbmcMultiome/singlecells_analysis/celltype_markers_ga_rna.rds",
+        singlecellCorr = "output/pbmcMultiome/singlecells_analysis/CorrTables.rds",
+        allGammaCorr = expand("output/pbmcMultiome/{inputMetacells}/g{gamma}/CorrTables.rds",
+            gamma=["10","20","50","75","100","200"],
+            inputMetacells=["SuperCellMulti","randomMetacellsByCelltype","seacellsRNA","MetaCellRNA",
+                             "seacellsATAC"]),
+        # metaq* have no gamma=10 membership file either, same as seacellsMOFA -- excluded
+        # from g10 here, not just seacellsMOFA.
+        noG10Corr = expand("output/pbmcMultiome/{inputMetacells}/g{gamma}/CorrTables.rds",
+            gamma=["20","50","75","100","200"],
+            inputMetacells=["metaqRNA","metaqATAC","metaqMulti","seacellsMOFA"])
+  output:
+        stats = "output/tables/methods_comparison_real_wilcoxon_pbmc.csv",
+        boxplot = "pdf_files/revisions/rna_atac_cor/boxplots_methods_comparison_real_pbmc.pdf",
+        boxplot_stats = "pdf_files/revisions/rna_atac_cor/boxplots_methods_comparison_real_pbmc_stars.pdf"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "Rscript figures/manuscript/final_figures_Rmd/methods_comparison_real_pbmc.R {params.workdir}"
