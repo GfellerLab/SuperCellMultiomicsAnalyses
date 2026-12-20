@@ -248,6 +248,20 @@ rule random_metacell_pbmc_cite_atlas:
           -y randomMetacells -z {input.gene_protein}\
           -t {params.python}"
 
+rule random_metacell_by_celltype_pbmc_cite_atlas:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
+        gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv"
+  output: "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/randomMetacellsByCelltype/g{gamma}/metaData.csv",
+          "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/randomMetacellsByCelltype/g{gamma}/corrTablePearson.csv"
+  singularity: sif_file
+  params: python = "/opt/conda/envs/MetacellAnalysisToolkit/bin/python3.9"
+  shell: "Rscript R/SCimplifyCiteSeq_v5_CL.R -i {input.singlecells} \
+          -o output/pbmcCiteSeqAtlas/{wildcards.pbmcCiteSmp}/randomMetacellsByCelltype/g{wildcards.gamma}/ \
+          -d TRUE -b TRUE -l celltype.l1.5 -v 1:40 -w 1:50 -e TRUE -g {wildcards.gamma}\
+          -y randomMetacellsByCelltype -z {input.gene_protein}\
+          -t {params.python}"
+
 
 rule data_aggregation_pbmc_cite_atlas_seacellsRNA:
   input:

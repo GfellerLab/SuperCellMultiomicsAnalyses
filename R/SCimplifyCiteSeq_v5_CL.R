@@ -23,6 +23,8 @@ spec = matrix(c(
   "gamma", "g", 1, "numeric", "gamma used for metacell identificaiton",
   "kernel", "e", 1, "logical", "whether to use a kernel",
   "randomMetacells", "d", 1, "logical","construct random metacell at the specified gamma",
+  "byCelltype", "b", 1, "logical", "restrict random metacell construction within each cell type (requires -d TRUE); number of metacells per cell type is floor(n_cells_of_type/gamma), matching the global gamma convention",
+  "celltypeCol", "l", 1, "character", "metadata column holding cell type labels, used with --byCelltype (default: celltype.l2, the bmcite dataset's own annotation)",
   "memberships", "c", 1 , "character", "memberships already computed (e.g. with SEACells) csv table: 1st column cell name, 2nd column metacell name",
   "prefixMembership", "x", 1, "character", "metacell name prefix memebership to disccard (e.g. SEACell-)",
   "inputSeuratMetacell", "m", 1, "character", "seurat metacell object if available to rescale directly",
@@ -62,6 +64,14 @@ if (is.null(opt$ADTassay)) {
 
 if (is.null(opt$randomMetacells)) {
   opt$randomMetacells <- F
+}
+
+if (is.null(opt$byCelltype)) {
+  opt$byCelltype <- F
+}
+
+if (is.null(opt$celltypeCol)) {
+  opt$celltypeCol <- "celltype.l2"
 }
 
 
@@ -137,10 +147,29 @@ if (endsWith(opt$inputSeurat,'h5ad')) {
 if (is.null(opt$inputSeuratMetacell)) {
 
   if (opt$randomMetacells) {
-    print("constructing random metacell")
-    randomMC <- 1:floor(ncol(seurat)/opt$gamma)
-    randomMemberships <-sample(c(randomMC, sample(randomMC, ncol(seurat)-length(randomMC), replace=TRUE)))
-    names(randomMemberships) <- colnames(seurat)
+    if (opt$byCelltype) {
+      print(paste0("constructing random metacell stratified by cell type (", opt$celltypeCol, ")"))
+      celltypes <- seurat@meta.data[[opt$celltypeCol]]
+      randomMemberships <- setNames(rep(NA_integer_, ncol(seurat)), colnames(seurat))
+      offset <- 0
+      for (ct in unique(celltypes)) {
+        idx <- which(celltypes == ct)
+        n_ct <- length(idx)
+        n_mc_ct <- floor(n_ct / opt$gamma)
+        if (n_mc_ct < 1) {
+          n_mc_ct <- 1
+        }
+        ct_mc_ids <- (offset + 1):(offset + n_mc_ct)
+        ct_memberships <- sample(c(ct_mc_ids, sample(ct_mc_ids, n_ct - length(ct_mc_ids), replace = TRUE)))
+        randomMemberships[idx] <- ct_memberships
+        offset <- offset + n_mc_ct
+      }
+    } else {
+      print("constructing random metacell")
+      randomMC <- 1:floor(ncol(seurat)/opt$gamma)
+      randomMemberships <-sample(c(randomMC, sample(randomMC, ncol(seurat)-length(randomMC), replace=TRUE)))
+      names(randomMemberships) <- colnames(seurat)
+    }
     seurat.mc.multi <- SCimplify_for_Seurat_v5(seurat = seurat,
                                                membership=randomMemberships)
   }
