@@ -253,14 +253,91 @@ rule random_metacell_by_celltype_pbmc_cite_atlas:
         singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
         gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv"
   output: "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/randomMetacellsByCelltype/g{gamma}/metaData.csv",
-          "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/randomMetacellsByCelltype/g{gamma}/corrTablePearson.csv"
+          "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/randomMetacellsByCelltype/g{gamma}/corrTablePearson.csv",
+          "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/randomMetacellsByCelltype/g{gamma}/seurat.cite.mc.rds"
   singularity: sif_file
   params: python = "/opt/conda/envs/MetacellAnalysisToolkit/bin/python3.9"
   shell: "Rscript R/SCimplifyCiteSeq_v5_CL.R -i {input.singlecells} \
           -o output/pbmcCiteSeqAtlas/{wildcards.pbmcCiteSmp}/randomMetacellsByCelltype/g{wildcards.gamma}/ \
           -d TRUE -b TRUE -l celltype.l1.5 -v 1:40 -w 1:50 -e TRUE -g {wildcards.gamma}\
           -y randomMetacellsByCelltype -z {input.gene_protein}\
-          -t {params.python}"
+          -t {params.python} -s seurat"
+
+# Gene list + gene cell type association for permutations
+rule build_protein_gene_group_map_pbmc_cite_atlas:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
+        gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv"
+  output:
+        geneList = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_genes.rds",
+        geneGroups = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_groups.rds"
+  params:
+        outdir = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/"
+  singularity: sif_file
+  shell: "Rscript R/buildCiteSeqGeneGroupMapCL.R -i {input.singlecells} -z {input.gene_protein} \
+          -l celltype.l1.5 -o {params.outdir}"
+
+rule permutation_null_protein_pbmc_cite_atlas_sc:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
+        gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv",
+        geneList = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_genes.rds"
+  output:
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/permutation_null_protein_fixedMarkers.rds",
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/permutation_null_protein_fixedMarkers_real.csv"
+  params:
+        outdir = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/"
+  singularity: sif_file
+  shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+          -t protein -m {input.gene_protein} -g {input.geneList} -n 1 -s 2026"
+
+rule permutation_null_protein_pbmc_cite_atlas:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
+        metacells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/seurat.cite.mc.rds",
+        gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv",
+        geneList = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_genes.rds"
+  output:
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/permutation_null_protein_fixedMarkers.rds",
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/permutation_null_protein_fixedMarkers_real.csv"
+  params:
+        outdir = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/"
+  singularity: sif_file
+  shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+          -t protein -m {input.gene_protein} -g {input.geneList} -n 1 -w -s 2026"
+
+# Single-cell within-cell-type permutation (gamma = 1).
+rule permutation_null_protein_within_celltype_pbmc_cite_atlas_sc:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
+        gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv",
+        geneList = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_genes.rds",
+        geneGroups = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_groups.rds"
+  output:
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/permutation_null_protein_fixedMarkers_withinCelltype.rds",
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/permutation_null_protein_fixedMarkers_withinCelltype_real.csv"
+  params:
+        outdir = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/"
+  singularity: sif_file
+  shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+          -t protein -m {input.gene_protein} -g {input.geneList} -n 1 -c {input.geneGroups} -s 2026"
+
+# Metacell-level within-cell-type permutation.
+rule permutation_null_protein_within_celltype_pbmc_cite_atlas:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/seuratWNN.rds",
+        metacells = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/seurat.cite.mc.rds",
+        gene_protein = "input/pbmcCiteSeqAtlas/gene_protein.csv",
+        geneList = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_genes.rds",
+        geneGroups = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/singlecells_analysis/celltype_markers_protein_groups.rds"
+  output:
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/permutation_null_protein_fixedMarkers_withinCelltype.rds",
+        "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/permutation_null_protein_fixedMarkers_withinCelltype_real.csv"
+  params:
+        outdir = "output/pbmcCiteSeqAtlas/{pbmcCiteSmp}/{inputMetacells}/g{gamma}/"
+  singularity: sif_file
+  shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+          -t protein -m {input.gene_protein} -g {input.geneList} -n 1 -w -c {input.geneGroups} -s 2026"
 
 
 rule data_aggregation_pbmc_cite_atlas_seacellsRNA:
