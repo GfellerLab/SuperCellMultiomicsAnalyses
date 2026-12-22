@@ -841,3 +841,23 @@ rule generate_figures_from_pbmc_cite_atlas:
   output: "figures/manuscript/final_figures_Rmd/Figure4_bench_pbmc_cite_atlas_integration_v2.html"
   singularity: sif_file
   shell: "Rscript -e 'rmarkdown::render(\"{input[0]}\")'"
+
+
+rule revisions_correlation_boxplot_pbmc_cite_atlas:
+  input:
+        singlecells = "output/pbmcCiteSeqAtlas/P1_0/singlecells_analysis/seuratWNN.rds",
+        geneProtein = "input/pbmcCiteSeqAtlas/gene_protein.csv",
+        markers = "output/pbmcCiteSeqAtlas/P1_0/singlecells_analysis/celltype_markers_protein_genes.rds",
+        markerGroups = "output/pbmcCiteSeqAtlas/P1_0/singlecells_analysis/celltype_markers_protein_groups.rds",
+        singlecellNull = "output/pbmcCiteSeqAtlas/P1_0/singlecells_analysis/permutation_null_protein_fixedMarkers_withinCelltype.rds",
+        metacellsCorr = expand("output/pbmcCiteSeqAtlas/P1_0/SuperCellMulti/g{gamma}/corrTablePearson.csv", gamma=["10","20","50","75","100","200"]),
+        pseudocellCorr = expand("output/pbmcCiteSeqAtlas/P1_0/randomMetacellsByCelltype/g{gamma}/corrTablePearson.csv", gamma=["10","20","50","75","100","200"]),
+        pseudocellNull = expand("output/pbmcCiteSeqAtlas/P1_0/randomMetacellsByCelltype/g{gamma}/permutation_null_protein_fixedMarkers_withinCelltype.rds", gamma=["10","20","50","75","100","200"])
+  output:
+        stats = "output/tables/protein_RNA_permutation_wilcoxon_comparisons_pbmcciteatlas_simplified.csv",
+        boxplot = "pdf_files/revisions/rna_protein_cor_pbmcciteatlas/boxplots_pbmcciteatlas_simplified.pdf",
+        boxplot_stats = "pdf_files/revisions/rna_protein_cor_pbmcciteatlas/boxplots_stats_pbmcciteatlas_simplified.pdf",
+        rdata = "pdf_files/revisions/rna_protein_cor_pbmcciteatlas/correlation_plot_data_pbmcciteatlas.rdata"
+  singularity: sif_file
+  params: workdir = wdir
+  shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures_pbmcciteatlas.r {params.workdir}"
