@@ -250,6 +250,54 @@ rule random_metacell_bm_multiome:
           -t {params.python}\
           -s seurat"
 
+rule random_metacell_by_celltype_bm_multiome:
+  input:
+        singlecells = "output/bmCiteSeq/singlecells_analysis/seuratWNN.rds",
+        gene_protein = "input/bmCiteSeq/gene_protein.csv"
+  output: "output/bmCiteSeq/randomMetacellsByCelltype/g{gamma}/seurat.cite.mc.rds",
+          "output/bmCiteSeq/randomMetacellsByCelltype/g{gamma}/metaData.csv",
+          "output/bmCiteSeq/randomMetacellsByCelltype/g{gamma}/corrTablePearson.csv"
+  singularity: config["sif_file"]
+  params: workdir = wdir,
+          python = "/opt/conda/envs/MetacellAnalysisToolkit/bin/python3.9"
+  shell: "Rscript R/SCimplifyCiteSeq_v5_CL.R -i {input.singlecells} -d TRUE -b TRUE \
+          -o output/bmCiteSeq/randomMetacellsByCelltype/g{wildcards.gamma}/ \
+          -g {wildcards.gamma} \
+          -y randomByCelltype_NA \
+          -z {input.gene_protein} \
+          -t {params.python}\
+          -s seurat"
+
+
+# Single-cell permutation 
+rule permutation_null_protein_bm_sc:
+    input:
+        singlecells = "output/bmCiteSeq/singlecells_analysis/seuratWNN.rds",
+        gene_protein = "input/bmCiteSeq/gene_protein.csv"
+    output:
+        "output/bmCiteSeq/singlecells_analysis/permutation_null_protein_allGenes.rds",
+        "output/bmCiteSeq/singlecells_analysis/permutation_null_protein_allGenes_real.csv"
+    params:
+        outdir = "output/bmCiteSeq/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t protein -m {input.gene_protein} -n 1 -s 2026"
+
+# Metacell permutation 
+rule permutation_null_protein_bm:
+    input:
+        singlecells = "output/bmCiteSeq/singlecells_analysis/seuratWNN.rds",
+        metacells = "output/bmCiteSeq/{inputMetacells}/g{gamma}/seurat.cite.mc.rds",
+        gene_protein = "input/bmCiteSeq/gene_protein.csv"
+    output:
+        "output/bmCiteSeq/{inputMetacells}/g{gamma}/permutation_null_protein_allGenes.rds",
+        "output/bmCiteSeq/{inputMetacells}/g{gamma}/permutation_null_protein_allGenes_real.csv"
+    params:
+        outdir = "output/bmCiteSeq/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t protein -m {input.gene_protein} -n 1 -w -s 2026"
+
 
 ####################################################################################################################################
 ################################################ Test semi-supervised  #############################################################
@@ -300,3 +348,21 @@ rule generate_figures_from_figure2_bm:
   output: "figures/manuscript/final_figures_Rmd/Figure2_bench_BMCiteseq.html"
   singularity: config["sif_file"]
   shell: "Rscript -e 'rmarkdown::render(\"{input[0]}\")'"
+
+# Updated correlation boxplots (Single-cells / Metacells / Pseudocell /
+# Pseudocell's permutations). No fixed marker list, no within-cell-type permutation
+# restriction for this dataset -- global gene-label shuffle over the full gene_protein.csv
+# panel ("allGenes").
+rule revisions_correlation_boxplot_bmcite:
+  input:
+        singlecellPerm = "output/bmCiteSeq/singlecells_analysis/permutation_null_protein_allGenes.rds",
+        metacellsPerm = expand("output/bmCiteSeq/SuperCellMulti/g{gamma}/permutation_null_protein_allGenes.rds", gamma=["20","50","75","100","200"]),
+        pseudocellPerm = expand("output/bmCiteSeq/randomMetacellsByCelltype/g{gamma}/permutation_null_protein_allGenes.rds", gamma=["20","50","75","100","200"])
+  output:
+        stats = "output/tables/protein_RNA_permutation_wilcoxon_comparisons_bmcite_simplified.csv",
+        boxplot = "pdf_files/revisions/rna_protein_cor_bmcite/boxplots_bmcite_simplified.pdf",
+        boxplot_stats = "pdf_files/revisions/rna_protein_cor_bmcite/boxplots_stats_bmcite_simplified.pdf",
+        rdata = "pdf_files/revisions/rna_protein_cor_bmcite/correlation_plot_data_bmcite.rdata"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures_bmcite.r {params.workdir}"

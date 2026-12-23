@@ -21,16 +21,12 @@ pbmc.cite.sc <- NormalizeData(pbmc.cite.sc, normalization.method = "CLR", margin
 pbmc.cite.sc$size <- 1
 
 # Fixed gene list (genes with a cell-type group assignment) -----------------------------
-# Built by buildCiteSeqGeneGroupMapCL.R -- restricts both real and null correlations to
-# the exact same gene subset used by the within-cell-type permutation null, so real vs
-# null is always an apples-to-apples comparison (same convention as the GA/motif scripts).
 
 features.protein.pbmc <- readRDS(paste0(output_path, "output/pbmcCiteSeqAtlas/P1_0/singlecells_analysis/celltype_markers_protein_genes.rds"))
 cat("n genes with a cell-type group assignment:", length(features.protein.pbmc), "\n")
 
 genes.to.prot <- read.csv(paste0(output_path, "input/pbmcCiteSeqAtlas/gene_protein.csv"), header = TRUE)
 genes.to.prot <- genes.to.prot[genes.to.prot$gene.name %in% features.protein.pbmc, ]
-cat("n gene-protein pairs after filtering to that gene list:", nrow(genes.to.prot), "\n")
 
 w.cor.pearson <- FeatureFeaturePlot.SuperCell(seurat.obj = pbmc.cite.sc,
                                                feature.x = genes.to.prot$gene.name,
