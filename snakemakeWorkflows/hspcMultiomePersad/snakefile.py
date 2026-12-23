@@ -83,7 +83,7 @@ rule data_aggregation_hspc_SuperCellMulti:
   shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
           Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -c {input.memberships} \
           -o output/hspcMultiomePersad/SuperCellMulti/g{wildcards.gamma}/ \
-          -f -g {wildcards.gamma}"
+          -f -g {wildcards.gamma} -y {params.workdir}/input/hspcMultiomePersad/combined_fragments.tsv.gz"
 
 rule random_metacell_hspc_multiome:
   input:
@@ -94,7 +94,19 @@ rule random_metacell_hspc_multiome:
   shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
           Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -d TRUE \
           -o output/hspcMultiomePersad/randomMetacells/g{wildcards.gamma}/ \
-          -f -g {wildcards.gamma}"
+          -f -g {wildcards.gamma} -y {params.workdir}/input/hspcMultiomePersad/combined_fragments.tsv.gz"
+
+# random grouping restricted within each cell type 
+rule random_metacell_by_celltype_hspc_multiome:
+  input:
+        singlecells = "output/hspcMultiomePersad/singlecells_analysis/seuratWNN.rds"
+  output: "output/hspcMultiomePersad/randomMetacellsByCelltype/g{gamma}/seurat.multiome.mc.rds"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "export PATH={params.workdir}/config/bin/htslib-1.16/bin:$PATH;\
+          Rscript R/SCimplify10xMultiome_v5_CL.R -i {input.singlecells} -d TRUE -t TRUE -l celltype \
+          -o output/hspcMultiomePersad/randomMetacellsByCelltype/g{wildcards.gamma}/ \
+          -f -g {wildcards.gamma} -y {params.workdir}/input/hspcMultiomePersad/combined_fragments.tsv.gz"
 
 rule GA_computation_sc_hspc:
   input:
@@ -109,13 +121,15 @@ rule GA_computation_sc_hspc:
           -o output/hspcMultiomePersad/singlecells_analysis/ \
           -w {threads} -g {params.genome} -u 2000 -d 100 -a ATAC -r -c -p {input.motifs}"
 
+
 rule GA_computation_mc_hspc:
   input:
         metacells = "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/seurat.multiome.mc.rds",
         motifs =  "input/H13CORE_human_pfm.rds"
   output: "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds"
   singularity: config["sif_file"]
-  params: genome = config["hspcMultiomePersad"]["genome"]
+  params:
+        genome = config["hspcMultiomePersad"]["genome"]
   resources:
         mem_mb = 100000
   shell: "Rscript R/compute_activities.R -i {input.metacells} \
@@ -154,7 +168,7 @@ rule atacRnaSinglecellAnalysis_hspc:
         genome = config["hspcMultiomePersad"]["genome"],
         python = "/opt/conda/envs/MetacellAnalysisToolkit/bin/python"
     resources:
-        mem_mb = 256000
+        mem_mb = 196000
     singularity: config["sif_file"]
     shell: "Rscript R/AtacRnaCorrAnalysis.R -i {input.singlecells} -o {params.outdir} -s {input.singlecells}"
 
@@ -175,6 +189,78 @@ rule atacRnaMetacellAnalysis_hspc:
     shell: "Rscript R/AtacRnaCorrAnalysis.R -i {input.metacells} -o {params.outdir} -s {input.singlecells}"
 
 ####################################################################################################################################
+################################################ Permutation-null empirical FDR  ###################################################
+####################################################################################################################################
+
+rule build_ga_marker_feature_set_hspc:
+    input:
+        singlecells = "output/hspcMultiomePersad/singlecells_analysis/seurat.multiome.activities.rds"
+    output:
+        "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna.rds",
+        "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna_groups.rds"
+    params:
+        outdir = "output/hspcMultiomePersad/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/buildMarkerFeatureSetCL.R -i {input.singlecells} -o {params.outdir} -l celltype"
+
+rule permutation_null_ga_hspc_sc:
+    input:
+        singlecells = "output/hspcMultiomePersad/singlecells_analysis/seurat.multiome.activities.rds",
+        geneList = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna.rds"
+    output:
+        "output/hspcMultiomePersad/singlecells_analysis/permutation_null_GA_fixedMarkers.rds",
+        "output/hspcMultiomePersad/singlecells_analysis/permutation_null_GA_fixedMarkers_real.csv"
+    params:
+        outdir = "output/hspcMultiomePersad/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t GA -n 200 -g {input.geneList} -s 2026"
+
+rule permutation_null_ga_within_celltype_hspc_sc:
+    input:
+        singlecells = "output/hspcMultiomePersad/singlecells_analysis/seurat.multiome.activities.rds",
+        geneList = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna.rds",
+        geneGroups = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna_groups.rds"
+    output:
+        "output/hspcMultiomePersad/singlecells_analysis/permutation_null_GA_fixedMarkers_withinCelltype.rds",
+        "output/hspcMultiomePersad/singlecells_analysis/permutation_null_GA_fixedMarkers_withinCelltype_real.csv"
+    params:
+        outdir = "output/hspcMultiomePersad/singlecells_analysis/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.singlecells} -o {params.outdir} \
+            -t GA -n 200 -g {input.geneList} -c {input.geneGroups} -s 2026"
+
+rule permutation_null_ga_hspc:
+    input:
+        singlecells = "output/hspcMultiomePersad/singlecells_analysis/seurat.multiome.activities.rds",
+        metacells = "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds",
+        geneList = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna.rds"
+    output:
+        "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/permutation_null_GA_fixedMarkers.rds",
+        "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/permutation_null_GA_fixedMarkers_real.csv"
+    params:
+        outdir = "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t GA -n 200 -w -g {input.geneList} -s 2026"
+
+rule permutation_null_ga_within_celltype_hspc:
+    input:
+        singlecells = "output/hspcMultiomePersad/singlecells_analysis/seurat.multiome.activities.rds",
+        metacells = "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds",
+        geneList = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna.rds",
+        geneGroups = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna_groups.rds"
+    output:
+        "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/permutation_null_GA_fixedMarkers_withinCelltype.rds",
+        "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/permutation_null_GA_fixedMarkers_withinCelltype_real.csv"
+    params:
+        outdir = "output/hspcMultiomePersad/{inputMetacells}/g{gamma}/"
+    singularity: config["sif_file"]
+    shell: "Rscript R/permutationNullCorrCL.R -i {input.metacells} -o {params.outdir} \
+            -t GA -n 200 -w -g {input.geneList} -c {input.geneGroups} -s 2026"
+
+
+####################################################################################################################################
 ########################################## Figures #################################################################################
 ####################################################################################################################################
 
@@ -191,7 +277,7 @@ rule generate_figures_from_figure3:
         "output/pbmcMultiome/singlecells_analysis/multimodalMarkers_mainCellTypes_ttest.rds",
         "output/pbmcMultiome/SuperCellMulti/pando_metrics_summary_p_thresh0.1.RData",
         "output/pbmcMultiome/SuperCellMulti/pando_metrics_summary_p_thresh0.05.RData",
-        expand("output/pbmcCiteSeqAtlas/P1_0/{inputMetacells}/g{gamma}/corrTablePearson.csv", gamma = GAMMA, inputMetacells = ['SuperCellMulti',"randomMetacells"]),
+        expand("output/pbmcCiteSeqAtlas/P1_0/{inputMetacells}/g{gamma}/corrTablePearson.csv", gamma = GAMMA, inputMetacells = ["randomMetacells"]),
         expand("output/bmCiteSeq/{inputMetacells}/g{gamma}/corrTablePearson.csv", gamma = GAMMA, inputMetacells = ['SuperCellMulti',"randomMetacells"])
   output: "figures/manuscript/final_figures_Rmd/figure_3_intermodality_v2.html"
   singularity: config["sif_file"]
@@ -200,9 +286,29 @@ rule generate_figures_from_figure3:
 rule generate_figures_from_figureS4:
   input: "figures/manuscript/final_figures_Rmd/figure_S4_intermodality.Rmd",
         "output/hspcMultiomePersad/singlecells_analysis/seurat.multiome.activities.rds",
-        expand("output/pbmcCiteSeqAtlas/P1_0/{inputMetacells}/g{gamma}/corrTablePearson.csv", gamma = GAMMA, inputMetacells = ['SuperCellMulti',"randomMetacells"]),
+        expand("output/pbmcCiteSeqAtlas/P1_0/{inputMetacells}/g{gamma}/corrTablePearson.csv", gamma = GAMMA, inputMetacells = ["randomMetacells"]),
         expand("output/hspcMultiomePersad/{inputMetacells}/g{gamma}/CorrTables.rds", gamma = GAMMA, inputMetacells = ['SuperCellMulti',"randomMetacells"]),
         expand("output/hspcMultiomePersad/{inputMetacells}/g{gamma}/seurat.multiome.activities.rds", gamma = GAMMA, inputMetacells = ["SuperCellMulti","randomMetacells"])
   output: "figures/manuscript/final_figures_Rmd/figure_S4_intermodality.html"
   singularity: config["sif_file"]
   shell: "Rscript -e 'rmarkdown::render(\"{input[0]}\")'"
+
+# Updated correlation boxplots (Single-cells / Metacells / Pseudocell /
+# Pseudocell's within-cell-type permutations), HSPC multiome.
+rule revisions_correlation_boxplot_hspc:
+  input:
+        markers = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna.rds",
+        markerGroups = "output/hspcMultiomePersad/singlecells_analysis/celltype_markers_ga_rna_groups.rds",
+        singlecellCorr = "output/hspcMultiomePersad/singlecells_analysis/CorrTables.rds",
+        singlecellNull = "output/hspcMultiomePersad/singlecells_analysis/permutation_null_GA_fixedMarkers_withinCelltype.rds",
+        metacellsCorr = expand("output/hspcMultiomePersad/SuperCellMulti/g{gamma}/CorrTables.rds", gamma=["10","20","50","75","100","200"]),
+        pseudocellCorr = expand("output/hspcMultiomePersad/randomMetacellsByCelltype/g{gamma}/CorrTables.rds", gamma=["10","20","50","75","100","200"]),
+        pseudocellNull = expand("output/hspcMultiomePersad/randomMetacellsByCelltype/g{gamma}/permutation_null_GA_fixedMarkers_withinCelltype.rds", gamma=["10","20","50","75","100","200"])
+  output:
+        stats = "output/tables/GA_RNA_permutation_wilcoxon_comparisons_hspc_simplified.csv",
+        boxplot = "pdf_files/revisions/rna_atac_cor_hspc/boxplots_hspc_simplified.pdf",
+        boxplot_stats = "pdf_files/revisions/rna_atac_cor_hspc/boxplots_stats_hspc_simplified.pdf",
+        rdata = "pdf_files/revisions/rna_atac_cor_hspc/correlation_plot_data_hspc.rdata"
+  singularity: config["sif_file"]
+  params: workdir = wdir
+  shell: "Rscript figures/manuscript/final_figures_Rmd/revisions_correlation_plots_figures_hspc.r {params.workdir}"
