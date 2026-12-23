@@ -292,14 +292,16 @@ cache_load <- function(sid) {
 # peak filtering is requested, how many metacells detect each peak.
 sample_stats <- function(sobj) {
   det <- NULL
-  if (opt$min_peak_fraction > 0) {
-    m <- methods::as(GetAssayData(sobj, assay = "ATAC", layer = "counts"), "CsparseMatrix")
-    det <- tabulate(m@i + 1L, nbins = nrow(m))
-    names(det) <- rownames(m)
-  }
+  
+  m <- methods::as(GetAssayData(sobj, assay = "ATAC", layer = "counts"), "CsparseMatrix")
+  det <- tabulate(m@i + 1L, nbins = nrow(m))
+  names(det) <- rownames(m)
+  
   list(ncells = ncol(sobj), membership = sobj@misc$membership, det = det)
 }
 
+atac_feature_counts <- rep(0,length(adata_brain_atac$var_names))
+names(atac_feature_counts) <- gsub(adata_brain_atac$var_names,pattern = ":",replacement = "-")
 stats <- setNames(vector("list", length(sample_ids)), sample_ids)
 time_step("Metacell construction", {
   for (sid in sample_ids) {
@@ -320,6 +322,9 @@ time_step("Metacell construction", {
                                exclude_Mito_hvg = opt$exclude_Mito_hvg)
       cache_save(sobj, sid)
     }
+   
+    atac_feature_counts_smp  <- rowSums(GetAssayData(sobj, assay = "ATAC", layer = "counts"))
+    atac_feature_counts <- atac_feature_counts + atac_feature_counts_smp[names(atac_feature_counts)]  
     stats[[sid]] <- sample_stats(sobj)
     remove(sobj); invisible(gc())
   }
@@ -342,11 +347,15 @@ if (opt$min_peak_fraction > 0) {
   remove(det_all, peaks)
 }
 
+log_msg("Save...")
 # ---- 8. Save ----------------------------------------------------------------
 #out_rds <- file.path(opt$output_dir, paste0(opt$prefix, "_integrated.rds"))
 #saveRDS(merged.objs, out_rds)
 out_qs2 <- file.path(opt$output_dir, paste0(opt$prefix, "_keep_peaks.qs2"))
 qs2::qs_save(keep_peaks, out_qs2, nthreads = opt$cache_threads)
+
+out_qs2 <- file.path(opt$output_dir, paste0(opt$prefix, "_atac_feature_counts.qs2"))
+qs2::qs_save(atac_feature_counts, out_qs2, nthreads = opt$cache_threads)
 
 out_qs2 <- file.path(opt$output_dir, paste0(opt$prefix, "_sample_ids.qs2"))
 qs2::qs_save(sample_ids, out_qs2, nthreads = opt$cache_threads)

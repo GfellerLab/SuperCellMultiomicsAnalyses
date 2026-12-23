@@ -192,6 +192,9 @@ process_multiome <- function(smp_id,
   log_msg("LSI dims retained: ", paste(dims.lsi, collapse = ", "))  
 
   # 4. metacells
+  if(min_n_metacells>ncol(sobj)) {
+    min_n_metacells <- ncol(sobj)
+  }
   gamma <- min(target_gamma,length(Cells(sobj))/min_n_metacells)
   sobj <- SCimplify_for_Seurat(
     sobj,
@@ -327,4 +330,179 @@ merge_atac <- function(
   obj
 }
 
+
+merge_atac_opti <- function(
+    sample_ids,
+    features,
+    assay = "ATAC",
+    genome = NULL,
+    annotation = NULL,
+    sep = c("-", "-"),
+    cache_threads = opt$cache_threads,
+    membership = NULL
+) {
+
+  stopifnot(length(sample_ids) > 0)
+  stopifnot(length(features) > 0)
+
+  # Accept either GRanges or peak names
+  if (inherits(features, "GRanges")) {
+    peak_names <- names(features)
+    if (is.null(peak_names)) {
+      peak_names <- as.character(features)
+    }
+    ranges <- features
+  } else {
+    peak_names <- as.character(features)
+    ranges <- Signac::StringToGRanges(
+      peak_names,
+      sep = sep
+    )
+  }
+
+  # Store sparse matrices and cell metadata
+  mats <- vector("list", length(sample_ids))
+  metadata <- vector("list", length(sample_ids))
+
+  for (i in seq_along(sample_ids)) {
+
+    sid <- sample_ids[[i]]
+
+    message("Loading ", i, "/", length(sample_ids), ": ", sid)
+
+    x <- cache_load(sid)
+
+    if (!assay %in% SeuratObject::Assays(x)) {
+      stop("Missing assay ", assay, " in sample ", sid)
+    }
+
+    # Extract counts only
+    mat <- SeuratObject::LayerData(
+      x,
+      assay = assay,
+      layer = "counts"
+    )
+
+    # Retain requested features that exist in this sample
+    keep <- intersect(peak_names, rownames(mat))
+    mat <- mat[keep, , drop = FALSE]
+
+
+    # Keep cell metadata only
+    md <- x[[]]
+
+    mats[[i]] <- mat
+    metadata[[i]] <- md
+
+    rm(x, mat, md)
+    invisible(gc())
+  }
+
+  message("Binding sparse matrices...")
+
+  # One final sparse matrix concatenation
+  counts <- merge_sparse_matrices(mats)
+
+  rm(mats)
+  invisible(gc())
+
+  message("Combining cell metadata...")
+
+  metadata <- do.call(rbind, metadata)
+  metadata <- metadata[colnames(counts), , drop = FALSE]
+
+  # Construct ChromatinAssay only once
+  message("Creating ChromatinAssay...")
+
+  chromatin_assay <- Signac::CreateChromatinAssay(
+    counts = counts,
+    ranges = ranges,
+    genome = genome,
+    annotation = annotation,
+    min.cells = 0,
+    min.features = 0
+  )
+
+  rm(counts)
+  invisible(gc())
+
+  # Construct final Seurat object
+  message("Creating Seurat object...")
+
+  obj <- SeuratObject::CreateSeuratObject(
+    counts = chromatin_assay,
+    assay = assay,
+    meta.data = metadata
+  )
+
+  DefaultAssay(obj) <- assay
+
+  if (!is.null(membership)) {
+    obj@misc$membership <- membership
+  }
+
+  obj
+}
+
+
+
+
+merge_sparse_matrices <- function(mats) {
+
+  stopifnot(length(mats) > 0)
+
+  nr <- nrow(mats[[1]])
+
+  # Check identical feature ordering
+  stopifnot(all(vapply(
+    mats,
+    function(m) identical(rownames(m), rownames(mats[[1]])),
+    logical(1)
+  )))
+
+  # Total dimensions
+  nc <- sum(vapply(mats, ncol, integer(1)))
+  nnz <- sum(vapply(mats, Matrix::nnzero, numeric(1)))
+
+  # Allocate final slots
+  x <- numeric(nnz)
+  i <- integer(nnz)
+  p <- integer(nc + 1L)
+
+  offset_nnz <- 0L
+  offset_col <- 0L
+
+  for (m in mats) {
+
+    n <- length(m@x)
+    k <- ncol(m)
+
+    # Copy nonzero values and row indices
+    if (n > 0) {
+      idx <- offset_nnz + seq_len(n)
+      x[idx] <- m@x
+      i[idx] <- m@i
+    }
+
+    # Copy column pointers with offsets
+    p[offset_col + seq_len(k + 1L)] <-
+      m@p + offset_nnz
+
+    offset_nnz <- offset_nnz + n
+    offset_col <- offset_col + k
+
+  }
+
+  new(
+    "dgCMatrix",
+    Dim = as.integer(c(nr, nc)),
+    Dimnames = list(
+      rownames(mats[[1]]),
+      unlist(lapply(mats, colnames), use.names = FALSE)
+    ),
+    x = x,
+    i = i,
+    p = p
+  )
+}
 

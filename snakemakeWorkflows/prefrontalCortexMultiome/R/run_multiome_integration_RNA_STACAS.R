@@ -291,7 +291,7 @@ options(future.globals.maxSize= (opt$n_core_samples-2)*(1024^3))
 # ---- 3. RNA: unintegrated analysis -----------------------------------------
 time_step("RNA unintegrated analysis", {
   merged.objs <- NormalizeData(merged.objs)
-  merged.objs <- FindVariableFeatures(merged.objs)
+  merged.objs <- FindVariableFeatures(merged.objs,nfeatures = opt$n_variable_features)
   if (opt$exclude_Ribo_hvg) {
       cat(paste0("Excluding Ribosomal protein genes from HVGs\n"))
       ribo <- STACAS:::get.blocklist(merged.objs)$Ribo

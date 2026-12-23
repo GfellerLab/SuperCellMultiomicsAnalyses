@@ -37,7 +37,10 @@ spec <- matrix(byrow = TRUE, ncol = 5, c(
 
   # Inputs
   "input-metacell-dir",  "d", 1, "character", "Path to metacell dir with saved seurat_obj.qs2 objects to integrate [required]",
-  "keep_peaks",          "a", 1, "character", "Path to peaks (.qs2) to keep to to integrate [required]",    
+  "keep_peaks",          "a", 1, "character", "Path to peaks (.qs2) to keep to integrate",
+  "memberships",         "Q", 1, "character", "Path to memberships (.qs2)",  
+  "atac-feature-counts",  "Z", 1, "character", "Path to peak total counts (.qs2)",  
+  "sc-features",         "v", 1, "character", "Path to csv single-cell peak stats (.csv)",  
   "functions",           "f", 1, "character", "R file defining process_multiome() [default: functions/tools.r]",
   "python",              "y", 1, "character", "Python binary for reticulate, e.g. a conda env python [default: reticulate's choice]",
   "integration-r-fun",   "i", 1, "character", "integration function (R) path for RNA",
@@ -59,12 +62,13 @@ spec <- matrix(byrow = TRUE, ncol = 5, c(
   "cache-threads",       "T", 1, "integer",   "Threads used to write/read qs2/qs cache files [default: 1]",
   "reuse-cache",         "u", 0, "logical",   "Reuse metacell objects already present in the cache dir instead of recomputing them (resume a run)",
   "clean-cache",         "z", 0, "logical",   "Delete the cache dir when the run finishes successfully",
-  "min-peak-fraction",   "P", 1, "double",    "Keep only ATAC peaks detected in at least this fraction of all metacells, e.g. 0.05 (0 = keep all) [default: 0]",
+  "min-peak-fraction",   "P", 1, "double",    "Keep only ATAC peaks detected in at least this fraction of all metacells/single cells if sc-features provided, e.g. 0.05 (0 = keep all) [default: 0]",
   "n-core-samples",      "k", 1, "integer",   "Number of largest samples used as references for both STACAS and ATAC anchors [default: 10]",
 
   # ATAC parameters
   "atac-comp",           "A", 1, "character", "LSI dimensions considered for ATAC, e.g. '2:30' [default: 2:30]",
-  "top-features-atac",   "t", 1, "character", "min.cutoff for Signac FindTopFeatures [default: q75]",
+  "top-features-atac",   "t", 1, "double", "min.cutoff total counts for keeping a peak [eg: 0.75 for  q75, default none]",
+  "atac-min-cutoff",     "M", 1, "character", "min.cutoff total counts for using a peak for integration (FindTopFeatures) [default q75]",
   "depth-cor-threshold", "D", 1, "double",    "Max |correlation| between an LSI component and sequencing depth [default: 0.5]",
   "k-anchor",            "K", 1, "integer",   "k.anchor for FindIntegrationAnchors [default: 5]",
   "no-slim-atac",        "x", 0, "logical",   "Disable memory-saving slimming of per-sample ATAC objects (keeps full peak matrices during integration)",
@@ -86,7 +90,7 @@ defaults <- list(
   celltype_col = "cell_type",
   n_core_samples = 10L,
   atac_comp = "1:30",
-  top_features_atac = "q75",
+  atac_min_cutoff = "q0",
   depth_cor_threshold = 0.5,
   k_anchor = 5L,
   k_weight = 20L,
@@ -162,9 +166,6 @@ if (is.null(opt$input_metacell_dir)) {
   die("--input-metacell-dir is required (see --help).")
 }
 
-if (is.null(opt$keep_peaks)) {
-  die("--keep-peaks is required (see --help).")
-}
 
 for (f in c(opt$functions)) {
   if (!file.exists(f)) die("File not found: ", f)
@@ -242,7 +243,26 @@ cache_load <- function(sid) {
 
 sample_ids  <-qs2::qs_read(opt$samples)
 # Optional peak filter, decided globally from the per-sample detection counts
-keep_peaks <-qs2::qs_read(opt$keep_peaks)
+if (!is.null(opt$sc_features) & (!is.null(opt$memberships)&!is.null(opt$min_peak_fraction))) {
+    log_msg("Using a peak filtering step based on the number of detections in single cells")
+    peak_sc <- read.csv(opt$sc_features,row.names = 1)
+    min_cells <- opt$min_peak_fraction*length(qs2::qs_read(opt$memberships))
+    print(min_cells)
+    print(head(peak_sc))
+    keep_peaks <-rownames(peak_sc)[ peak_sc$n_cells_detected > min_cells]
+    keep_peaks <- gsub(keep_peaks,pattern = ":",replacement = "-")
+} else {
+   keep_peaks <-qs2::qs_read(opt$keep_peaks)
+}
+
+
+if (!is.null(opt$atac_feature_counts) & !(is.null(opt$top_features_atac))) {
+  log_msg("Using an additionnal peak filtering step based on total counts")
+  atac_feature_counts <-qs2::qs_read(opt$atac_feature_counts)
+  atac_feature_counts_kept <- atac_feature_counts[keep_peaks]
+  keep_peaks <- names(atac_feature_counts_kept[atac_feature_counts_kept> quantile(atac_feature_counts_kept,probs = opt$top_features_atac)])
+}
+log_msg("Peaks kept for integration: ", length(keep_peaks))
 
 # ---- 5. ATAC: unintegrated Cusanovich LSI ----------------------------------
 # keep_peaks is still needed in step 6 to rebuild the per-sample objects from the cache
@@ -287,7 +307,7 @@ if (supervised) {
 
 
 time_step("ATAC unintegrated LSI", {
-  merged.objs.atac <- FindTopFeatures(merged.objs.atac, min.cutoff = opt$top_features_atac)
+  merged.objs.atac <- FindTopFeatures(merged.objs.atac, min.cutoff = opt$atac_min_cutoff)
   merged.objs.atac <- RunTFIDF(merged.objs.atac, method = 2)
   merged.objs.atac <- RunSVD(merged.objs.atac, reduction.name = "lsi",n=max(atac_comp))
 })
@@ -317,8 +337,17 @@ atac.list <- lapply(sample_ids, function(sid) {
   x <- cache_load(sid)
   DefaultAssay(x) <- "ATAC"
   x <- DietSeurat(x, assays = "ATAC", features = keep_peaks)
+  VariableFeatures(x) <- VariableFeatures(merged.objs.atac)
   x <- RunTFIDF(x, method = 2)
-  x <- RunSVD(x, features = intersect(atac.var.features, rownames(x)),n=max(atac_comp))
+  svd.features <- intersect(atac.var.features, rownames(x))
+
+  counts <- GetAssayData(x, assay = "ATAC", layer = "counts")
+
+  svd.features <- svd.features[
+			         Matrix::rowSums(counts[svd.features, , drop = FALSE]) > 0
+				 ]
+
+  x <- RunSVD(x, features = svd.features,n=max(atac_comp))
   if (slim_atac) {
     # Anchor finding only needs the TF-IDF data of the anchor features and the LSI
     # reduction. Dropping counts and all non-variable peaks keeps the per-sample
@@ -329,6 +358,23 @@ atac.list <- lapply(sample_ids, function(sid) {
   }
   x
 })
+
+for (i in seq_along(atac.list)) {
+
+	  x <- atac.list[[i]]
+
+  lsi <- Embeddings(x, "lsi")
+
+    cat(
+	    sample_ids[i],
+     	    "| Cells:", ncol(x),
+            "| LSI dimensions:", ncol(lsi),
+            "| NA:", sum(is.na(lsi)),
+	    "| NaN:", sum(is.nan(lsi)),
+	    "| Inf:", sum(is.infinite(lsi)),
+	    "\n"
+			  )
+}
 remove(keep_peaks)
 
 # Names must be the sample identifiers used in the metadata (they are matched against
@@ -494,7 +540,29 @@ integrated.objs.atac <- time_step("ATAC IntegrateEmbeddings", {
   )
 })
 merged.objs.atac[[reduc_name]] <- integrated.objs.atac[[reduc_name]]
+
+
+
+
 remove(integrated.objs.atac, filtered.anchors)
+
+lsi_red <- merged.objs.atac[["lsi"]]
+integ_red <- merged.objs.atac[[reduc_name]]
+integ_emb <- Embeddings(integ_red)
+bad_cells <- which(rowSums(!is.finite(integ_emb)) > 0)
+if (length(bad_cells) > 0) {
+  cat("WARNING: ", length(bad_cells), " cell(s) have non-finite integrated embeddings: ",
+      paste(head(rownames(integ_emb)[bad_cells], 10), collapse = ", "),
+      ". Falling back to their uncorrected LSI embedding.")
+  unc <- Embeddings(lsi_red)[rownames(integ_emb)[bad_cells], seq_len(ncol(integ_emb)), drop = FALSE]
+  colnames(unc) <- colnames(integ_emb)
+  integ_emb[bad_cells, ] <- unc
+  merged.objs.atac[[reduc_name]] <- CreateDimReducObject(embeddings = integ_emb, 
+                                                    loadings = Loadings(integ_red), 
+                                                    stdev = Stdev(integ_red),
+                                                    key = Key(integ_red), assay = DefaultAssay(integ_red))
+}
+
 if (exists("anchors")) remove(anchors)
 log_mem("ATAC IntegrateEmbeddings")
 
